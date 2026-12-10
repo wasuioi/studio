@@ -8,6 +8,13 @@ const nextConfig: NextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
+  webpack(config, { dev, isServer }) {
+    // Next.js 15 can omit client references for concatenated modules with ID 0.
+    if (!dev && !isServer) {
+      config.optimization.concatenateModules = false;
+    }
+    return config;
+  },
   images: {
     remotePatterns: [
       {

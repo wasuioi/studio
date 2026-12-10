@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { Navigation } from '@/components/Navigation';
 import { Card } from '@/components/ui/card';
@@ -10,10 +11,9 @@ import {
   useFirestore, 
   updateDocumentNonBlocking,
   useCollection,
-  useMemoFirebase,
-  setDocumentNonBlocking
+  useMemoFirebase
 } from '@/firebase';
-import { doc, collection, query, where } from 'firebase/firestore';
+import { doc, collection, query, where, writeBatch } from 'firebase/firestore';
 import { UserPlus, CheckCircle, XCircle, Loader2, Inbox, Heart, Sparkles } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
@@ -25,6 +25,7 @@ export default function RequestsPage() {
   const db = useFirestore();
   const router = useRouter();
   const { toast } = useToast();
+  const [acceptingRequestId, setAcceptingRequestId] = useState<string | null>(null);
 
   const requestsQuery = useMemoFirebase(() => {
     if (!user?.emailVerified) return null;
@@ -38,21 +39,30 @@ export default function RequestsPage() {
   const { data: incomingRequests, isLoading } = useCollection<ChatRequest>(requestsQuery);
 
   const handleAcceptRequest = async (request: ChatRequest) => {
-    if (!user) return;
-    
+    if (!user?.emailVerified || acceptingRequestId) return;
+
     const convId = `conv_${request.senderId}_${user.uid}`;
-    updateDocumentNonBlocking(doc(db, 'chat_requests', request.id), { status: 'accepted' });
-    
-    setDocumentNonBlocking(doc(db, 'conversations', convId), {
+    const now = new Date().toISOString();
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'chat_requests', request.id), { status: 'accepted' });
+    batch.set(doc(db, 'conversations', convId), {
       id: convId,
       participantIds: [request.senderId, user.uid],
       lastMessage: "Vibe check passed!",
-      updatedAt: new Date().toISOString(),
-      createdAt: new Date().toISOString()
+      updatedAt: now,
+      createdAt: now
     }, { merge: true });
 
-    toast({ title: "Request Accepted", description: "Conversation unlocked!" });
-    router.push('/messages');
+    setAcceptingRequestId(request.id);
+    try {
+      await batch.commit();
+      toast({ title: "Request Accepted", description: "Conversation unlocked!" });
+      router.push('/messages');
+    } catch {
+      toast({ variant: "destructive", title: "Could not accept request", description: "Please try again." });
+    } finally {
+      setAcceptingRequestId(null);
+    }
   };
 
   const handleDeclineRequest = (request: ChatRequest) => {
@@ -108,6 +118,7 @@ export default function RequestsPage() {
                     variant="ghost" 
                     size="sm"
                     className="flex-1 rounded-full text-white/40 hover:text-destructive font-black uppercase text-[10px] tracking-widest" 
+                    disabled={acceptingRequestId !== null}
                     onClick={() => handleDeclineRequest(req)}
                   >
                     Decline
@@ -115,9 +126,10 @@ export default function RequestsPage() {
                   <Button 
                     size="sm"
                     className="truevibe-pill-button flex-1" 
+                    disabled={acceptingRequestId !== null}
                     onClick={() => handleAcceptRequest(req)}
                   >
-                    Accept
+                    {acceptingRequestId === req.id ? 'Accepting…' : 'Accept'}
                   </Button>
                 </div>
               </div>

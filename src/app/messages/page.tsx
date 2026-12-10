@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
-import { Lock, Send, MessageCircle, ArrowLeft, Loader2, Crown, Sparkles, Trash2 } from 'lucide-react';
+import { Lock, Send, MessageCircle, ArrowLeft, Loader2, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { 
   useFirestore, 
@@ -22,7 +22,6 @@ import {
 } from '@/firebase';
 import { collection, query, where, orderBy, doc, limit, getDocs } from 'firebase/firestore';
 import { cn } from '@/lib/utils';
-import { UpgradeModal } from '@/components/UpgradeModal';
 import { useToast } from '@/hooks/use-toast';
 import {
   AlertDialog,
@@ -80,11 +79,9 @@ export default function MessagesPage() {
   const { toast } = useToast();
   const [activeConversation, setActiveConversation] = useState<any>(null);
   const [messageText, setMessageText] = useState('');
-  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const isVerified = profile?.identityVerified;
-  const isPremium = profile?.tier === 'premium' || profile?.tier === 'lite';
 
   const convQuery = useMemoFirebase(() => {
     if (!user?.uid || !user.emailVerified || !profile?.identityVerified) return null;
@@ -101,12 +98,13 @@ export default function MessagesPage() {
     if (!activeConversation?.id) return null;
     return query(
       collection(db, 'conversations', activeConversation.id, 'messages'), 
-      orderBy('createdAt', 'asc'), 
+      orderBy('createdAt', 'desc'),
       limit(100)
     );
   }, [db, activeConversation?.id]);
 
-  const { data: messages } = useCollection(messagesQuery);
+  const { data: newestMessages } = useCollection(messagesQuery);
+  const messages = useMemo(() => newestMessages?.slice().reverse(), [newestMessages]);
   const otherParticipantId = activeConversation?.participantIds.find((id: string) => id !== user?.uid);
   
   const activeChatProfileRef = useMemoFirebase(() => {
@@ -128,7 +126,7 @@ export default function MessagesPage() {
   }, [messages]);
 
   const handleSendMessage = () => {
-    if (!messageText.trim() || !user || !activeConversation || !isVerified || !isPremium) return;
+    if (!messageText.trim() || !user?.emailVerified || !activeConversation || !isVerified) return;
     const msgData = { 
       senderId: user.uid, 
       text: messageText, 
@@ -303,53 +301,30 @@ export default function MessagesPage() {
                 </div>
               </ScrollArea>
 
-              {!isPremium ? (
-                <div className="p-8 border-t border-white/5 bg-accent/5 backdrop-blur-3xl text-center space-y-4">
-                  <div className="inline-flex items-center gap-1.5 bg-accent/20 text-accent px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest">
-                    <Crown className="w-3 h-3 fill-current" /> Premium Required
-                  </div>
-                  <h3 className="text-xl font-black text-white">Deepen the Connection</h3>
-                  <p className="text-xs text-white/50 max-w-xs mx-auto font-medium">Upgrade to send unlimited messages and unblur your vibe future.</p>
-                  <Button 
-                    onClick={() => setShowUpgradeModal(true)} 
-                    className="truevibe-pill-button h-10 px-10 text-xs"
+              <div className="p-4 md:p-6 bg-black/20 border-t border-white/5">
+                <div className="max-w-2xl mx-auto relative flex items-center gap-3">
+                  <Input
+                    placeholder="Share your frequency..."
+                    value={messageText}
+                    onChange={e => setMessageText(e.target.value)}
+                    onKeyDown={e => e.key === 'Enter' && handleSendMessage()}
+                    className="rounded-full h-12 bg-white/5 border-white/10 text-white placeholder:text-white/30 focus-visible:ring-primary/40 px-6"
+                  />
+                  <Button
+                    size="icon"
+                    onClick={handleSendMessage}
+                    disabled={!messageText.trim()}
+                    className="shrink-0 w-12 h-12 rounded-full truevibe-pill-button px-0 shadow-lg"
                   >
-                    Unlock Viber
+                    <Send className="w-4 h-4 text-white" />
                   </Button>
                 </div>
-              ) : (
-                <div className="p-4 md:p-6 bg-black/20 border-t border-white/5">
-                  <div className="max-w-2xl mx-auto relative flex items-center gap-3">
-                    <Input 
-                      placeholder="Share your frequency..." 
-                      value={messageText} 
-                      onChange={e => setMessageText(e.target.value)} 
-                      onKeyDown={e => e.key === 'Enter' && handleSendMessage()} 
-                      className="rounded-full h-12 bg-white/5 border-white/10 text-white placeholder:text-white/30 focus-visible:ring-primary/40 px-6" 
-                    />
-                    <Button 
-                      size="icon" 
-                      onClick={handleSendMessage} 
-                      disabled={!messageText.trim()}
-                      className="shrink-0 w-12 h-12 rounded-full truevibe-pill-button px-0 shadow-lg"
-                    >
-                      <Send className="w-4 h-4 text-white" />
-                    </Button>
-                  </div>
-                </div>
-              )}
+              </div>
             </>
           )}
         </div>
       </div>
 
-      <UpgradeModal
-        isOpen={showUpgradeModal}
-        onClose={() => setShowUpgradeModal(false)}
-        userId={user?.uid || ''}
-        featureName="Direct Messaging"
-        onPaymentSuccess={() => setShowUpgradeModal(false)}
-      />
     </div>
   );
 }

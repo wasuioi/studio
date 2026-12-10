@@ -251,6 +251,7 @@ export default function MatchesPage() {
                       src={match.photoURL} 
                       alt={match.name} 
                       fill 
+                      unoptimized
                       data-ai-hint="portrait person"
                       className="object-cover transition-all duration-700 group-hover:scale-105"
                     />
