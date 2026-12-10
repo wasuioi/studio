@@ -64,12 +64,12 @@ service cloud.firestore {
 
     // --- Conversations & Messages ---
     match /conversations/{conversationId} {
-      // get: resource is available, check participant list directly
-      allow get: if isParticipant(resource.data.participantIds) && isEmailVerified();
-      // list: resource is null during list queries, allow if email verified (query is already filtered by participantIds on client)
-      allow list: if isEmailVerified();
-      allow update, delete: if isParticipant(resource.data.participantIds) && isEmailVerified();
-      allow create: if isEmailVerified() && request.auth.uid in request.resource.data.participantIds;
+      // List queries must constrain participantIds to the caller's UID.
+      allow get, list: if isEmailVerified() && isParticipant(resource.data.participantIds);
+      allow update: if isEmailVerified() && isParticipant(resource.data.participantIds)
+        && request.resource.data.participantIds == resource.data.participantIds;
+      allow delete: if isEmailVerified() && isParticipant(resource.data.participantIds);
+      allow create: if isEmailVerified() && isParticipant(request.resource.data.participantIds);
 
       match /messages/{messageId} {
         allow read: if isEmailVerified() && isParticipant(get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds);
